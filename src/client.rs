@@ -262,6 +262,71 @@ impl LicenseChainClient {
         }
     }
 
+    /// Bind this device with POST /licenses/activate. When hwuid is omitted, the helper uses the same default hardware ID as verify.
+    /// Retrying the same key and device returns the same activationToken.
+    pub async fn activate(
+        &self,
+        license_key: &str,
+        hwuid: Option<&str>,
+        label: Option<&str>,
+    ) -> Result<serde_json::Value, Box<dyn std::error::Error + Send + Sync>> {
+        crate::utils::validate_not_empty(license_key, "license_key")?;
+        let mut payload = serde_json::json!({ "key": license_key });
+        if let Some(h) = hwuid.filter(|s| !s.trim().is_empty()) {
+            payload["hwuid"] = serde_json::json!(h.trim());
+        } else {
+            payload["hwuid"] = serde_json::json!(self.default_hwuid());
+        }
+        if let Some(name) = label.filter(|s| !s.trim().is_empty()) {
+            payload["label"] = serde_json::json!(name.trim());
+        }
+        let response = self
+            .make_request("POST", "/licenses/activate", Some(payload))
+            .await?;
+        let v: serde_json::Value = response.json().await?;
+        if v.get("success").and_then(|s| s.as_bool()) == Some(true) {
+            Ok(v.get("data").cloned().unwrap_or(v))
+        } else if v.get("success").and_then(|s| s.as_bool()) == Some(false) {
+            Err(format!(
+                "API Error: {}",
+                v.get("error").and_then(|e| e.as_str()).unwrap_or("Unknown error")
+            )
+            .into())
+        } else {
+            Ok(v)
+        }
+    }
+
+    /// Release a device activated by activate(), using its activationToken.
+    pub async fn deactivate(
+        &self,
+        license_key: &str,
+        activation_token: &str,
+        hwuid: Option<&str>,
+    ) -> Result<serde_json::Value, Box<dyn std::error::Error + Send + Sync>> {
+        crate::utils::validate_not_empty(license_key, "license_key")?;
+        crate::utils::validate_not_empty(activation_token, "activation_token")?;
+        let mut payload = serde_json::json!({ "key": license_key, "activationToken": activation_token });
+        if let Some(h) = hwuid.filter(|s| !s.trim().is_empty()) {
+            payload["hwuid"] = serde_json::json!(h.trim());
+        }
+        let response = self
+            .make_request("POST", "/licenses/deactivate", Some(payload))
+            .await?;
+        let v: serde_json::Value = response.json().await?;
+        if v.get("success").and_then(|s| s.as_bool()) == Some(true) {
+            Ok(v.get("data").cloned().unwrap_or(v))
+        } else if v.get("success").and_then(|s| s.as_bool()) == Some(false) {
+            Err(format!(
+                "API Error: {}",
+                v.get("error").and_then(|e| e.as_str()).unwrap_or("Unknown error")
+            )
+            .into())
+        } else {
+            Ok(v)
+        }
+    }
+
     /// Verify `license_token` from verify response using JWKS URL (RS256).
     pub async fn verify_license_assertion_jwt(
         &self,
@@ -558,6 +623,16 @@ fn normalize_endpoint(base_url: &str, endpoint: &str) -> String {
 #[cfg(test)]
 mod hwuid_hash_spec_tests {
     use super::*;
+
+    #[test]
+    fn activation_helpers_reject_empty_inputs() {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let client = LicenseChainClient::with_api_key("test-api-key".to_string());
+        let missing_key = rt.block_on(client.activate(" ", None, None));
+        assert!(missing_key.is_err());
+        let missing_token = rt.block_on(client.deactivate("KEY-1", " ", None));
+        assert!(missing_token.is_err());
+    }
 
     #[test]
     fn default_hwuid_matches_hash_spec() {
