@@ -141,6 +141,22 @@ match client.validate_hardware_id("LICENSE-KEY-HERE", &hardware_id).await {
 }
 ```
 
+### Device Activation
+
+Products set to explicit activation require the device to activate before verification succeeds. Store the returned `activationToken`; deactivation needs it.
+
+```rust
+// Activate this device (hardware ID defaults to this machine when omitted)
+let activation = client.activate("LICENSE-KEY-HERE", None, Some("Office laptop")).await?;
+println!("Activation token: {}", activation["activationToken"]);
+
+// Verify as usual once the device is activated
+let valid = client.validate_license("LICENSE-KEY-HERE").await?;
+
+// Release the device, for example before moving to a new machine
+client.deactivate("LICENSE-KEY-HERE", activation["activationToken"].as_str().unwrap(), None).await?;
+```
+
 ### Webhook Integration
 
 ```rust
