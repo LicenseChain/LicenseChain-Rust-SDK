@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.5] - 2026-12-30
+
+- Added `activate` and `deactivate` helpers for `POST /v1/licenses/activate` and `POST /v1/licenses/deactivate`.
 - Reverted `sha2` to 0.10.x so it stays compatible with `hmac` 0.12 (Dependabot's 0.11 bump broke the build).
 
 ## [1.0.4] - 2026-10-11
